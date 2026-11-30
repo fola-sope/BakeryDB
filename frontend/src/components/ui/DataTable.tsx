@@ -5,10 +5,12 @@ export function DataTable({
   headers,
   rows,
   empty = "No records match your filters.",
+  onRowClick,
 }: {
   headers: string[];
   rows: ReactNode[][];
   empty?: string;
+  onRowClick?: (index: number) => void;
 }) {
   const [page, setPage] = useState(1);
   const last = Math.max(1, Math.ceil(rows.length / 5));
@@ -33,7 +35,11 @@ export function DataTable({
           </thead>
           <tbody>
             {rows.slice((current - 1) * 5, current * 5).map((row, index) => (
-              <tr key={index}>
+              <tr key={index} className={onRowClick ? "clickable-row" : undefined}
+                onClick={onRowClick ? (event) => {
+                  if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, label, [role=button]")) return;
+                  onRowClick((current - 1) * 5 + index);
+                } : undefined}>
                 {row.map((cell, column) => (
                   <td key={column}>{cell}</td>
                 ))}

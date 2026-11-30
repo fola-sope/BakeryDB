@@ -9,14 +9,6 @@ export function Sidebar() {
             <nav aria-label='Main navigation'>
                 <NavigationLinks />
             </nav>
-            <div className='sidebar-note'>
-                <strong>Artisan Batch Atelier</strong>
-                <p>
-                    Crafted with care.
-                    <br />
-                    Managed with precision.
-                </p>
-            </div>
         </aside>
     );
 }

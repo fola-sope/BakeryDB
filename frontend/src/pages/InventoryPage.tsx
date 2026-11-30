@@ -1,24 +1,27 @@
+import { LowStockReportDialog } from "../components/inventory/LowStockReportDialog";
 import { useState } from "react";
+import { RestockDialog } from "../components/inventory/RestockDialog";
 import { ProductDialog } from "../components/inventory/ProductDialog";
-import { Badge } from "../components/ui/Badge";
+import { ProductDetailsDialog } from "../components/inventory/ProductDetailsDialog";
 import { DataTable } from "../components/ui/DataTable";
 import { Metrics } from "../components/ui/Metrics";
-import { money, stockStatus } from "../format";
-import type { Product } from "../types";
+import { money } from "../format";
+import type { Category, Product } from "../types";
 
-export function Inventory({ products, onSave }: { products: Product[]; onSave: (product: Product) => void }) {
+export function Inventory({ products, categories, onSave, onRestocked, hasLocalChanges }: { products: Product[]; categories: Category[]; onSave: (product: Product) => void; onRestocked: (product: Product) => void; hasLocalChanges: boolean }) {
+    const [reportCategory, setReportCategory] = useState<Category | null>(null);
+    const [restocking, setRestocking] = useState<Product | null>(null);
     const [search, setSearch] = useState("");
     const [category, setCategory] = useState("");
-    const [status, setStatus] = useState("");
+    const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
     const [editing, setEditing] = useState<Product | null>(null);
     const [notice, setNotice] = useState("");
     const [dialogOpen, setDialogOpen] = useState(false);
-    const categories = [...new Set(products.map((product) => product.category))];
+    const selectedCategory = categories.find((item) => String(item.category_id) === category);
     const filtered = products.filter(
         (product) =>
             product.name.toLowerCase().includes(search.toLowerCase()) &&
-            (!category || product.category === category) &&
-            (!status || stockStatus(product.stock) === status),
+            (!category || product.category === selectedCategory?.category_name),
     );
     function open(product: Product | null) {
         setEditing(product);
@@ -38,8 +41,8 @@ export function Inventory({ products, onSave }: { products: Product[]; onSave: (
         <div className='page-stack'>
             <div className='section-title'>
                 <p className='small-note'>Stock threshold: fewer than 8 units</p>
-                <button className='button primary' onClick={() => open(null)}>
-                    + Add new product
+                <button className='button secondary' onClick={() => open(null)}>
+                    + Add product (preview)
                 </button>
             </div>
             <Metrics
@@ -66,7 +69,7 @@ export function Inventory({ products, onSave }: { products: Product[]; onSave: (
                     ],
                 ]}
             />
-            <div className='filter-bar'>
+            <div className='filter-bar inventory-filters'>
                 <label>
                     Search products
                     <input
@@ -81,16 +84,7 @@ export function Inventory({ products, onSave }: { products: Product[]; onSave: (
                     <select value={category} onChange={(event) => setCategory(event.target.value)}>
                         <option value=''>All categories</option>
                         {categories.map((item) => (
-                            <option key={item}>{item}</option>
-                        ))}
-                    </select>
-                </label>
-                <label>
-                    Stock status
-                    <select value={status} onChange={(event) => setStatus(event.target.value)}>
-                        <option value=''>All stock statuses</option>
-                        {["In Stock", "Low Stock", "Out of Stock"].map((item) => (
-                            <option key={item}>{item}</option>
+                            <option key={item.category_id} value={String(item.category_id)}>{item.category_name}</option>
                         ))}
                     </select>
                 </label>
@@ -99,40 +93,69 @@ export function Inventory({ products, onSave }: { products: Product[]; onSave: (
                     onClick={() => {
                         setSearch("");
                         setCategory("");
-                        setStatus("");
                     }}
                 >
                     Reset filters
                 </button>
+                <button className="button primary" disabled={!selectedCategory || hasLocalChanges}
+                    title={hasLocalChanges ? "Reload inventory to clear preview changes first." : !selectedCategory ? "Choose a category first." : "Generate the selected category report"}
+                    onClick={() => { if (selectedCategory) setReportCategory(selectedCategory); }}>
+                    Generate low-stock report
+                </button>
             </div>
+            <p className="small-note">Choose a category to generate its report. Product search does not affect the report.</p>
             {notice && (
                 <p className='inline-notice' role='status'>
                     {notice}
                 </p>
             )}
+            <p className="small-note">{hasLocalChanges
+                ? "Reload inventory to clear preview changes before viewing saved product details."
+                : "Select a product name or row to view its stock status and inventory value."}</p>
             <DataTable
-                key={`${search}-${category}-${status}`}
-                headers={["Product ID", "Product name", "Category", "Price (CAD)", "Stock qty", "Status", "Actions"]}
+                key={`${search}-${category}`}
+                headers={["Product ID", "Product name", "Category", "Price (CAD)", "Stock qty", "Actions"]}
+                onRowClick={hasLocalChanges ? undefined : (index) => setSelectedProduct(filtered[index])}
                 rows={filtered.map((product) => [
                     `PRD-${String(product.id).padStart(3, "0")}`,
-                    <strong>{product.name}</strong>,
+                    <button className="text-button product-name-button"
+                        disabled={hasLocalChanges} aria-label={`View details for ${product.name}`}
+                        onClick={() => setSelectedProduct(product)}>{product.name}</button>,
                     product.category,
                     <span className='numeric'>{money(product.price)}</span>,
                     <span className='numeric'>{product.stock} units</span>,
-                    <Badge>{stockStatus(product.stock)}</Badge>,
+                    <div className="row-actions">
                     <button
                         className='text-button'
                         onClick={() => open(product)}
                         aria-label={`Preview changes to ${product.name}`}
                     >
                         Edit
-                    </button>,
+                    </button>
+                    <button className="text-button" disabled={hasLocalChanges || product.stock < 0 || product.stock >= 8}
+                        title={hasLocalChanges ? "Reload inventory to clear preview changes before restocking." : product.stock >= 8 ? "Available when stock is below 8 units." : "Add units to stock"}
+                        aria-label={`Restock ${product.name}`} onClick={() => { setNotice(""); setRestocking(product); }}>
+                        Restock
+                    </button>
+                    </div>,
                 ])}
             />
+            {reportCategory && <LowStockReportDialog key={reportCategory.category_id}
+                category={reportCategory} onClose={() => setReportCategory(null)} />}
+            {selectedProduct && <ProductDetailsDialog key={selectedProduct.id}
+                product={selectedProduct} onClose={() => setSelectedProduct(null)} />}
+            {restocking && (
+                <RestockDialog product={restocking} onClose={() => setRestocking(null)}
+                    onRestocked={(stock) => {
+                        onRestocked({ ...restocking, stock });
+                        setNotice(`${restocking.name} restocked. Confirmed stock: ${stock} units.`);
+                        setRestocking(null);
+                    }} />
+            )}
             {dialogOpen && (
                 <ProductDialog
                     product={editing}
-                    categories={categories}
+                    categories={categories.map((item) => item.category_name)}
                     onSave={save}
                     onClose={() => setDialogOpen(false)}
                 />
