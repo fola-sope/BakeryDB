@@ -95,3 +95,19 @@ export type Employee = {
     name: string;
     job_title: string;
 };
+
+
+export type ProductDetails = {
+    id: number;
+    name: string;
+    price: number;
+    stock: number;
+    stockStatus: "In Stock" | "Low Stock" | "Out of Stock";
+    inventoryValue: number;
+};
+
+export type LowStockReport = {
+    categoryId: number;
+    categoryName: string;
+    lines: string[];
+};

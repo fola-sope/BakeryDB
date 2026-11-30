@@ -7,6 +7,8 @@ import type {
     AuditLogResponse,
     OrderResponse,
     ProductResponse,
+    ProductDetails,
+    LowStockReport,
     Order,
     Product,
 } from "./types";
@@ -146,4 +148,101 @@ export async function loadCustomers(signal?: AbortSignal): Promise<Customer[]> {
         }
         return { id, name: row.customer_name?.trim() || "Customer #" + id, orderCount, completedOrderValue };
     }).sort((a, b) => a.id - b.id);
+}
+
+
+/** Contract for the products/restock/ POST handler. No stock is changed locally on failure. */
+export async function restockProduct(productId: number, quantity: number): Promise<number> {
+    if (!Number.isSafeInteger(productId) || productId <= 0 ||
+        !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99999999) {
+        throw new Error("Enter a whole number of units from 1 to 99,999,999.");
+    }
+    let response: Response;
+    try {
+        response = await fetch("https://oracleapex.com/ords/bakerydatabase/api/products/restock/", {
+            method: "POST",
+            headers: { Accept: "application/json", "Content-Type": "application/json" },
+            credentials: "omit",
+            body: JSON.stringify({ product_id: productId, quantity }),
+            signal: AbortSignal.timeout(15000),
+        });
+    } catch {
+        throw new Error("The restock result could not be confirmed. Reload inventory to check the stock before trying again.");
+    }
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+        const message = data && typeof data === "object" && "error" in data && typeof data.error === "string"
+            ? data.error : "Restock is unavailable (HTTP " + response.status + "). Please try again later.";
+        throw new Error(message);
+    }
+    if (!data || typeof data !== "object" || !("product_id" in data) || !("stock_quantity" in data) ||
+        data.product_id !== productId || typeof data.stock_quantity !== "number" ||
+        !Number.isSafeInteger(data.stock_quantity) || data.stock_quantity < 0 || data.stock_quantity > 99999999) {
+        throw new Error("The restock response could not be confirmed. Reload inventory to check the stock before trying again.");
+    }
+    return data.stock_quantity;
+}
+
+
+/** Read both packaged function results from the product-details GET handler. */
+export async function loadProductDetails(productId: number, signal?: AbortSignal): Promise<ProductDetails> {
+    if (!Number.isSafeInteger(productId) || productId <= 0) throw new Error("Invalid product ID.");
+    const response = await fetch(
+        "https://oracleapex.com/ords/bakerydatabase/api/products/" + productId + "/details/",
+        {
+            headers: { Accept: "application/json" },
+            credentials: "omit",
+            signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+        },
+    );
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+        const message = data && typeof data === "object" && "error" in data && typeof data.error === "string"
+            ? data.error : "Unable to load product details (HTTP " + response.status + ").";
+        throw new Error(message);
+    }
+    if (!data || typeof data !== "object" || !("items" in data) || !Array.isArray(data.items)) {
+        throw new Error("Unexpected product details response.");
+    }
+    if (data.items.length === 0) throw new Error("This product was not found. Reload inventory to update the list.");
+    if (data.items.length !== 1) throw new Error("Unexpected product details response.");
+    const row: unknown = data.items[0];
+    if (!row || typeof row !== "object" ||
+        !("product_id" in row) || row.product_id !== productId ||
+        !("product_name" in row) || typeof row.product_name !== "string" || !row.product_name.trim() ||
+        !("price" in row) || typeof row.price !== "number" || !Number.isFinite(row.price) ||
+        !("stock_quantity" in row) || typeof row.stock_quantity !== "number" || !Number.isSafeInteger(row.stock_quantity) ||
+        !("inventory_value" in row) || typeof row.inventory_value !== "number" || !Number.isFinite(row.inventory_value) ||
+        !("stock_status" in row) ||
+        (row.stock_status !== "In Stock" && row.stock_status !== "Low Stock" && row.stock_status !== "Out of Stock")) {
+        throw new Error("The product status or inventory value could not be loaded. Please try again.");
+    }
+    return { id: productId, name: row.product_name, price: row.price, stock: row.stock_quantity,
+        stockStatus: row.stock_status, inventoryValue: row.inventory_value };
+}
+
+
+export async function loadLowStockReport(categoryId: number, signal?: AbortSignal): Promise<LowStockReport> {
+    if (!Number.isSafeInteger(categoryId) || categoryId <= 0) throw new Error("Choose a category first.");
+    const response = await fetch("https://oracleapex.com/ords/bakerydatabase/api/inventory/low-stock-report/", {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        credentials: "omit",
+        body: JSON.stringify({ category_id: categoryId }),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+    });
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+        const message = data && typeof data === "object" && "error" in data && typeof data.error === "string"
+            ? data.error : "Unable to generate the report (HTTP " + response.status + ").";
+        throw new Error(message);
+    }
+    if (!data || typeof data !== "object" ||
+        !("category_id" in data) || data.category_id !== categoryId ||
+        !("category_name" in data) || typeof data.category_name !== "string" || !data.category_name.trim() ||
+        !("lines" in data) || !Array.isArray(data.lines) || data.lines.length === 0 ||
+        !data.lines.every((line: unknown) => typeof line === "string")) {
+        throw new Error("Unexpected report response. Please try again.");
+    }
+    return { categoryId, categoryName: data.category_name, lines: data.lines };
 }

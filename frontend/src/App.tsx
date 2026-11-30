@@ -7,11 +7,12 @@ import { Customers } from "./pages/CustomersPage";
 import { Inventory } from "./pages/InventoryPage";
 import { Orders } from "./pages/OrdersPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
-import type { Product } from "./types";
+import type { Category, Product } from "./types";
 
 export default function App() {
     const orderState = useOrders();
     const [products, setProducts] = useState<Product[]>([]);
+    const [categories, setCategories] = useState<Category[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [reloadKey, setReloadKey] = useState(0);
@@ -30,6 +31,7 @@ export default function App() {
                 if (controller.signal.aborted) return;
 
                 setProducts(inventory.products);
+                setCategories(inventory.categories);
                 setHasLocalChanges(false);
             } catch (error) {
                 if (controller.signal.aborted) return;
@@ -73,7 +75,8 @@ export default function App() {
                     Inventory includes local preview changes that have not been saved to the database.
                 </p>
             )}
-            <Inventory products={products} onSave={saveLocalProduct} />
+            <Inventory products={products} categories={categories} onSave={saveLocalProduct} hasLocalChanges={hasLocalChanges}
+                onRestocked={(product) => setProducts((current) => current.map((item) => item.id === product.id ? product : item))} />
         </>
     );
 
