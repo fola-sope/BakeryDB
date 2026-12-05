@@ -14,7 +14,7 @@ export function Inventory({ products, categories, onSave, onRestocked, hasLocalC
     const [search, setSearch] = useState("");
     const [category, setCategory] = useState("");
     const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-    const [editing, setEditing] = useState<Product | null>(null);
+    const [editing] = useState<Product | null>(null);
     const [notice, setNotice] = useState("");
     const [dialogOpen, setDialogOpen] = useState(false);
     const selectedCategory = categories.find((item) => String(item.category_id) === category);
@@ -23,10 +23,13 @@ export function Inventory({ products, categories, onSave, onRestocked, hasLocalC
             product.name.toLowerCase().includes(search.toLowerCase()) &&
             (!category || product.category === selectedCategory?.category_name),
     );
+    // Product preview controls are hidden for the submission.
+    /*
     function open(product: Product | null) {
         setEditing(product);
         setDialogOpen(true);
     }
+    */
 
     function save(values: Omit<Product, "id">) {
         onSave({
@@ -41,9 +44,11 @@ export function Inventory({ products, categories, onSave, onRestocked, hasLocalC
         <div className='page-stack'>
             <div className='section-title'>
                 <p className='small-note'>Stock threshold: fewer than 8 units</p>
+                {/*
                 <button className='button secondary' onClick={() => open(null)}>
                     + Add product (preview)
                 </button>
+                */}
             </div>
             <Metrics
                 items={[
@@ -125,6 +130,7 @@ export function Inventory({ products, categories, onSave, onRestocked, hasLocalC
                     <span className='numeric'>{money(product.price)}</span>,
                     <span className='numeric'>{product.stock} units</span>,
                     <div className="row-actions">
+                    {/*
                     <button
                         className='text-button'
                         onClick={() => open(product)}
@@ -132,6 +138,7 @@ export function Inventory({ products, categories, onSave, onRestocked, hasLocalC
                     >
                         Edit
                     </button>
+                    */}
                     <button className="text-button" disabled={hasLocalChanges || product.stock < 0 || product.stock >= 8}
                         title={hasLocalChanges ? "Reload inventory to clear preview changes before restocking." : product.stock >= 8 ? "Available when stock is below 8 units." : "Add units to stock"}
                         aria-label={`Restock ${product.name}`} onClick={() => { setNotice(""); setRestocking(product); }}>
